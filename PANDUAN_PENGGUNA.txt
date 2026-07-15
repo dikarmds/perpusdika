@@ -1,0 +1,57 @@
+Panduan Pengguna Sistem Perpustakaan Sederhana
+
+1. Ringkasan
+- Sistem ini menggunakan Laravel 12 dengan Blade dan Bootstrap.
+- Modul yang tersedia: Auth, Mahasiswa, Buku, Peminjaman, Pengembalian, Denda, Notifikasi, Dashboard.
+
+2. Login Awal
+- Buka aplikasi di browser setelah server berjalan.
+- Gunakan akun admin:
+  Email: admin@example.com
+  Password: admin123
+
+3. Menu Utama
+- Dashboard: Ringkasan buku, peminjaman aktif, keterlambatan, dan notifikasi.
+- Buku: Lihat daftar buku; admin dapat tambah, edit, dan hapus buku.
+- Mahasiswa: Admin dapat melihat daftar mahasiswa dan menambahkan akun baru.
+- Peminjaman: Lihat daftar transaksi peminjaman; admin dapat membuat transaksi baru.
+- Pengembalian: Tampilkan peminjaman yang belum dikembalikan; admin dapat proses pengembalian.
+- Notifikasi: Pesan otomatis untuk buku yang sudah jatuh tempo atau hampir jatuh tempo.
+
+4. Detail Modul
+- AUTH MODULE
+  * Login, registrasi, logout.
+  * Mahasiswa dapat membuat akun sendiri melalui halaman register.
+- USER (MAHASISWA) MODULE
+  * Hanya admin yang dapat menambah mahasiswa baru.
+  * Mahasiswa ditampilkan pada halaman Mahasiswa.
+- BUKU MODULE
+  * Buku dapat dikelola admin.
+  * Field buku: judul, penulis, penerbit, tahun, jumlah salinan, jumlah tersedia.
+- TRANSAKSI PEMINJAMAN MODULE
+  * Admin dapat membuat transaksi peminjaman untuk mahasiswa.
+  * Biaya peminjaman per buku: Rp 10.000.
+  * Sistem akan mengurangi jumlah buku tersedia.
+- PENGEMBALIAN MODULE
+  * Admin menandai pengembalian buku.
+  * Sistem menghitung denda jika melewati tanggal jatuh tempo.
+- DENDA MODULE
+  * Denda keterlambatan: Rp 2.000 per hari.
+  * Denda kehilangan buku: Rp 100.000.
+- NOTIFIKASI MODULE
+  * Menampilkan daftar pemberitahuan untuk transaksi yang jatuh tempo atau overdue.
+- DASHBOARD MODULE
+  * Ringkasan data utama berupa total buku, peminjaman aktif, keterlambatan, dan notifikasi.
+
+5. Perintah Penting
+- Jalankan migrasi dan seeder:
+  php artisan migrate --seed
+- Jika perlu reset database:
+  php artisan migrate:fresh --seed
+
+6. Catatan
+- Hanya admin yang dapat mengelola buku, mahasiswa, peminjaman, dan pengembalian.
+- Mahasiswa dapat login dan melihat status peminjaman serta notifikasi.
+- Jika ingin menambahkan lebih banyak akun atau buku, gunakan halaman admin yang sesuai.
+
+Semoga panduan ini membantu penggunaan sistem perpustakaan sederhana.
