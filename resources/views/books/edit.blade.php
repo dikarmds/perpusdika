@@ -57,6 +57,25 @@
                         </div>
 
                         <div class="mb-3">
+                            <label for="book_type" class="form-label">Tipe Buku</label>
+                            <select name="book_type" id="book_type" class="form-select">
+                                <option value="book" {{ old('book_type', $book->book_type ?? 'book') === 'book' ? 'selected' : '' }}>Buku Cetak</option>
+                                <option value="ebook" {{ old('book_type', $book->book_type ?? 'book') === 'ebook' ? 'selected' : '' }}>Ebook</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="cover" class="form-label">Upload Cover Buku</label>
+                            @if($book->hasCover())
+                                <div class="mb-2">
+                                    <img src="{{ $book->getCoverUrl() }}" alt="Cover saat ini" class="img-thumbnail" style="max-height: 140px;">
+                                </div>
+                            @endif
+                            <input type="file" name="cover" id="cover" class="form-control" accept="image/*">
+                            <small class="form-text text-muted">Kosongkan jika tidak ingin mengubah cover.</small>
+                        </div>
+
+                        <div class="mb-3">
                             <label for="copies" class="form-label">Jumlah Eksemplar *</label>
                             <input type="number" name="copies" id="copies" class="form-control @error('copies') is-invalid @enderror" 
                                    value="{{ old('copies', $book->copies) }}" min="1" required>

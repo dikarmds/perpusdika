@@ -9,9 +9,9 @@ use App\Http\Controllers\LoanController;
 use App\Http\Controllers\AdminUserController;
 use Illuminate\Support\Facades\Route;
 
-// Redirect root to dashboard or login
+// Redirect root to the public catalog for guests and dashboard for members
 Route::get('/', function () {
-    return auth()->check() ? redirect()->route('dashboard') : redirect()->route('login');
+    return auth()->check() ? redirect()->route('dashboard') : redirect()->route('catalog');
 });
 
 // ===== PUBLIC ROUTES (AUTHENTICATION) =====
@@ -24,6 +24,13 @@ Route::middleware('guest')->group(function () {
 
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 
+// ===== PUBLIC CATALOG =====
+Route::get('/katalog', [BookController::class, 'catalog'])->name('catalog');
+Route::get('/books/{book}', [BookController::class, 'show'])->name('books.show');
+Route::get('/books/{book}/pdf', [BookController::class, 'viewPDF'])->name('books.pdf');
+Route::post('/books/{book}/reading-progress', [BookController::class, 'updateReadingProgress'])
+    ->name('books.update-reading-progress');
+
 // ===== AUTHENTICATED ROUTES =====
 Route::middleware('auth')->group(function () {
     // Dashboard (dynamic for admin and student)
@@ -31,10 +38,6 @@ Route::middleware('auth')->group(function () {
 
     // ===== BOOKS & READING =====
     Route::get('/books', [BookController::class, 'index'])->name('books.index');
-    Route::get('/books/{book}', [BookController::class, 'show'])->name('books.show');
-    Route::get('/books/{book}/pdf', [BookController::class, 'viewPDF'])->name('books.pdf');
-    Route::post('/books/{book}/reading-progress', [BookController::class, 'updateReadingProgress'])
-        ->name('books.update-reading-progress');
 
     // Comments on books
     Route::post('/books/{book}/comments', [CommentController::class, 'store'])->name('comments.store');

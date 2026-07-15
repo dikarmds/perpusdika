@@ -53,20 +53,34 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="copies" class="form-label">Jumlah Eksemplar *</label>
-                            <input type="number" name="copies" id="copies" class="form-control @error('copies') is-invalid @enderror" 
-                                   value="{{ old('copies', 1) }}" min="1" required>
-                            @error('copies')
+                            <label for="book_type" class="form-label">Tipe Buku</label>
+                            <select name="book_type" id="book_type" class="form-select">
+                                <option value="book" {{ old('book_type', 'book') === 'book' ? 'selected' : '' }}>Buku Cetak</option>
+                                <option value="ebook" {{ old('book_type') === 'ebook' ? 'selected' : '' }}>Ebook</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="cover" class="form-label">Upload Cover Buku</label>
+                            <input type="file" name="cover" id="cover" class="form-control" accept="image/*">
+                            <small class="form-text text-muted">Format: JPG, PNG, WEBP. Maksimal 2MB.</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="file" class="form-label">Upload Ebook PDF</label>
+                            <input type="file" name="file" id="file" class="form-control @error('file') is-invalid @enderror" 
+                                   accept=".pdf">
+                            <small class="form-text text-muted">Format: PDF, Maksimal 50MB. Isi jika buku ini adalah ebook.</small>
+                            @error('file')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>
 
                         <div class="mb-3">
-                            <label for="file" class="form-label">File PDF</label>
-                            <input type="file" name="file" id="file" class="form-control @error('file') is-invalid @enderror" 
-                                   accept=".pdf" help-text="Maksimal 50MB">
-                            <small class="form-text text-muted">Format: PDF, Maksimal 50MB</small>
-                            @error('file')
+                            <label for="copies" class="form-label">Jumlah Eksemplar *</label>
+                            <input type="number" name="copies" id="copies" class="form-control @error('copies') is-invalid @enderror" 
+                                   value="{{ old('copies', 1) }}" min="1" required>
+                            @error('copies')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>

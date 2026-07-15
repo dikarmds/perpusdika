@@ -14,16 +14,19 @@
         </div>
     </div>
 
-    @auth
-        @if(!auth()->user()->is_member && !auth()->user()->isAdmin())
-            <div class="alert alert-warning">
-                <strong>⚠️ AKSES TERBATAS</strong><br>
-                Anda adalah pengguna non-member. Anda hanya dapat membaca halaman pertama <strong>5 halaman</strong>.<br>
-                <a href="#" class="alert-link">Upgrade membership sekarang</a> untuk membaca seluruh buku.
-            </div>
-        @endif
+    @if(!Auth::check())
+    <div class="alert alert-warning">
+        <strong>⚠️ AKSES PRAKTIK</strong><br>
+        Anda dapat membaca preview ebook sampai <strong>1/4 halaman</strong>. Login sebagai mahasiswa untuk membuka akses penuh.
+    </div>
+@elseif(!auth()->user()->isStudent() && !auth()->user()->isAdmin())
+    <div class="alert alert-warning">
+        <strong>⚠️ AKSES TERBATAS</strong><br>
+        Anda hanya dapat membaca preview ebook sampai <strong>1/4 halaman</strong>. Login sebagai mahasiswa untuk membuka akses penuh.
+    </div>
+@endif
 
-        <div class="row">
+<div class="row">
             <div class="col-md-9">
                 {{-- PDF Viewer using PDF.js --}}
                 <div class="card">
@@ -41,8 +44,10 @@
 
                 {{-- Premium Access Warning --}}
                 <div id="premium-warning" class="alert alert-danger mt-3" style="display: none;">
-                    <strong>Akses Ditolak!</strong> Anda sudah mencapai batas halaman maksimal untuk non-member (5 halaman).
-                    <a href="#" class="alert-link">Upgrade ke member sekarang</a>
+                    <strong>Akses Ditolak!</strong> Anda sudah mencapai batas preview 1/4 halaman.
+                    <div class="mt-2">
+                        <a href="{{ route('login') }}" class="btn btn-primary btn-sm">Login Mahasiswa</a>
+                    </div>
                 </div>
             </div>
 
@@ -63,15 +68,11 @@
                         <hr>
 
                         <p class="mb-2">
-                            <strong>Status Membership:</strong><br>
-                            @if(auth()->user()->is_member)
-                                <span class="badge bg-success">✓ Member</span>
-                                @if(auth()->user()->member_until)
-                                    <br><small>Hingga: {{ auth()->user()->member_until->format('d-m-Y') }}</small>
-                                @endif
+                            <strong>Status Akses:</strong><br>
+                            @if(Auth::check() && (auth()->user()->isStudent() || auth()->user()->isAdmin()))
+                                <span class="badge bg-success">✓ Akses Penuh</span>
                             @else
-                                <span class="badge bg-warning">Non-Member</span>
-                                <br><small class="text-danger">Terbatas 5 halaman</small>
+                                <span class="badge bg-warning">Preview 1/4 Halaman</span>
                             @endif
                         </p>
 
@@ -79,10 +80,10 @@
 
                         <p class="mb-0">
                             <strong>Batas Halaman Bacaan:</strong><br>
-                            @if(auth()->user()->is_member || auth()->user()->isAdmin())
+                            @if(Auth::check() && (auth()->user()->isStudent() || auth()->user()->isAdmin()))
                                 <span class="badge bg-success">Tidak Terbatas</span>
                             @else
-                                <span class="badge bg-warning">Maksimal 5 Halaman</span>
+                                <span class="badge bg-warning">Maksimal 1/4 Total Halaman</span>
                             @endif
                         </p>
                     </div>
@@ -103,11 +104,37 @@
                 </div>
             </div>
         </div>
-    @else
-        <div class="alert alert-danger">
-            <a href="{{ route('login') }}">Login</a> untuk membaca PDF
+</div>
+
+<!-- Login Modal -->
+<div class="modal fade" id="loginModal" tabindex="-1" aria-labelledby="loginModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="loginModalLabel">Akses Penuh Ebook</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">Batas preview telah tercapai. Login sebagai mahasiswa untuk membaca seluruh halaman ebook ini.</p>
+                <form id="loginForm" method="POST" action="{{ route('login.post') }}">
+                    @csrf
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" required>
+                    </div>
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary">Login</button>
+                        <a href="{{ route('register') }}" class="btn btn-outline-secondary">Daftar Akun</a>
+                    </div>
+                </form>
+                <div id="loginError" class="alert alert-danger mt-3" style="display:none;"></div>
+            </div>
         </div>
-    @endauth
+    </div>
 </div>
 
 {{-- PDF.js Library --}}
@@ -117,16 +144,17 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     const pdfUrl = @json($pdfUrl);
-    const isMember = @json(auth()->user()->is_member || auth()->user()->isAdmin());
-    const maxPagesNonMember = 5;
-    let currentPage = {{ $readingSession->current_page ?? 1 }};
+    const canReadFull = @json($canReadFull ?? false);
+    let currentPage = {{ $readingSession?->current_page ?? 1 }};
     let pdfDoc = null;
     let totalPages = 0;
+    let maxPagesPreview = 1;
 
     // Load PDF
     pdfjsLib.getDocument(pdfUrl).promise.then(pdf => {
         pdfDoc = pdf;
         totalPages = pdf.numPages;
+        maxPagesPreview = Math.max(1, Math.ceil(totalPages / 4));
         document.getElementById('page-count').textContent = totalPages;
         renderPage(currentPage);
 
@@ -138,11 +166,12 @@
     });
 
     function renderPage(pageNum) {
-        // Check access limit for non-members
-        if (!isMember && pageNum > maxPagesNonMember) {
+        if (!canReadFull && pageNum > maxPagesPreview) {
             document.getElementById('premium-warning').style.display = 'block';
-            document.getElementById('prev-page').disabled = true;
+            document.getElementById('prev-page').disabled = false;
             document.getElementById('next-page').disabled = true;
+            const modal = new bootstrap.Modal(document.getElementById('loginModal'));
+            modal.show();
             return;
         }
 
@@ -187,7 +216,7 @@
             },
             body: JSON.stringify({
                 current_page: pageNum,
-                pages_read: Math.max(pageNum, {{ $readingSession->pages_read ?? 0 }}),
+                pages_read: Math.max(pageNum, {{ $readingSession?->pages_read ?? 0 }}),
                 total_pages: totalPages
             })
         }).catch(err => console.error('Error updating progress:', err));
@@ -205,6 +234,34 @@
             currentPage++;
             renderPage(currentPage);
         }
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const errorBox = document.getElementById('loginError');
+
+        fetch('{{ route("login.post") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content
+            },
+            body: new URLSearchParams(new FormData(form))
+        }).then(response => {
+            if (response.ok) {
+                window.location.reload();
+                return;
+            }
+
+            return response.text().then(() => {
+                errorBox.textContent = 'Email atau password salah.';
+                errorBox.style.display = 'block';
+            });
+        }).catch(() => {
+            errorBox.textContent = 'Login gagal. Coba lagi.';
+            errorBox.style.display = 'block';
+        });
     });
 
     // Keyboard navigation

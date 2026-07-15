@@ -13,6 +13,39 @@ class BookController extends Controller
     /**
      * Display all books
      */
+    public function catalog(Request $request)
+    {
+        $query = Book::where('is_active', true);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                    ->orWhere('author', 'like', "%{$search}%")
+                    ->orWhere('publisher', 'like', "%{$search}%")
+                    ->orWhere('isbn', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('type') && $request->type === 'ebook') {
+            $query->where(function ($q) {
+                $q->where('book_type', 'ebook')->orWhereNotNull('file_path');
+            });
+        }
+
+        $books = $query->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        $recommendedBooks = Book::where('is_active', true)
+            ->withCount(['loans', 'readingSessions'])
+            ->orderByDesc('loans_count')
+            ->orderByDesc('reading_sessions_count')
+            ->orderByDesc('created_at')
+            ->take(4)
+            ->get();
+
+        return view('books.catalog', compact('books', 'recommendedBooks'));
+    }
+
     public function index(Request $request)
     {
         if (!Auth::check()) {
@@ -68,12 +101,19 @@ class BookController extends Controller
             'isbn' => 'nullable|unique:books|string|max:20',
             'description' => 'nullable|string|max:1000',
             'copies' => 'required|integer|min:1',
+            'book_type' => 'nullable|in:book,ebook',
+            'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'file' => 'nullable|file|mimes:pdf|max:50000', // 50MB
         ]);
 
         $filePath = null;
         if ($request->hasFile('file')) {
             $filePath = $request->file('file')->store('books/pdfs', 'public');
+        }
+
+        $coverPath = null;
+        if ($request->hasFile('cover')) {
+            $coverPath = $request->file('cover')->store('books/covers', 'public');
         }
 
         Book::create([
@@ -86,6 +126,8 @@ class BookController extends Controller
             'copies' => $validated['copies'],
             'available' => $validated['copies'],
             'file_path' => $filePath,
+            'cover_path' => $coverPath,
+            'book_type' => $validated['book_type'] ?? ($request->hasFile('file') ? 'ebook' : 'book'),
             'is_active' => true,
         ]);
 
@@ -132,31 +174,22 @@ class BookController extends Controller
      */
     public function viewPDF(Book $book)
     {
-        if (!Auth::check()) {
-            return redirect()->route('login');
-        }
-
         if (!$book->hasPDF()) {
             abort(404, 'PDF tidak tersedia untuk buku ini.');
         }
 
-        // Check if user can access PDF
-        $userLoan = $book->loans()
-            ->where('user_id', Auth::id())
-            ->whereNull('returned_at')
-            ->first();
+        $canReadFull = Auth::check() && (Auth::user()->isStudent() || Auth::user()->isAdmin());
+        $pdfUrl = $book->getPDFUrl();
+        $readingSession = null;
 
-        if (!$userLoan && !Auth::user()->isAdmin()) {
-            abort(403, 'Anda harus meminjam buku ini terlebih dahulu untuk melihat PDF.');
+        if (Auth::check()) {
+            $readingSession = ReadingSession::firstOrCreate(
+                ['user_id' => Auth::id(), 'book_id' => $book->id],
+                ['last_accessed_at' => now()]
+            );
         }
 
-        $pdfUrl = $book->getPDFUrl();
-        $readingSession = ReadingSession::firstOrCreate(
-            ['user_id' => Auth::id(), 'book_id' => $book->id],
-            ['last_accessed_at' => now()]
-        );
-
-        return view('books.pdf-viewer', compact('book', 'pdfUrl', 'readingSession'));
+        return view('books.pdf-viewer', compact('book', 'pdfUrl', 'readingSession', 'canReadFull'));
     }
 
     /**
@@ -164,38 +197,45 @@ class BookController extends Controller
      */
     public function updateReadingProgress(Request $request, Book $book)
     {
-        if (!Auth::check()) {
-            return response()->json(['error' => 'Unauthorized'], 401);
-        }
-
         $validated = $request->validate([
             'current_page' => 'required|integer|min:0',
             'total_pages' => 'nullable|integer|min:0',
         ]);
 
         $user = Auth::user();
-        $canRead = $user->canReadFullPDF() || $validated['current_page'] <= 5;
+        $totalPages = max(1, (int) ($validated['total_pages'] ?? 0));
+        $previewLimit = $totalPages > 0 ? (int) ceil($totalPages / 4) : 1;
+        $canReadFull = $user?->isStudent() || $user?->isAdmin();
+        $canRead = $canReadFull || $validated['current_page'] <= $previewLimit;
 
         if (!$canRead) {
             return response()->json([
                 'error' => 'Akses terbatas',
-                'message' => 'Upgrade membership untuk membaca halaman lebih dari 5'
+                'message' => 'Login sebagai mahasiswa untuk membaca halaman selanjutnya.'
             ], 403);
         }
 
-        $session = ReadingSession::updateOrCreate(
-            ['user_id' => $user->id, 'book_id' => $book->id],
-            [
-                'current_page' => $validated['current_page'],
-                'pages_read' => max($request->input('pages_read', 0), $validated['current_page']),
-                'total_pages' => $validated['total_pages'],
-                'last_accessed_at' => now(),
-            ]
-        );
+        if ($user) {
+            $session = ReadingSession::updateOrCreate(
+                ['user_id' => $user->id, 'book_id' => $book->id],
+                [
+                    'current_page' => $validated['current_page'],
+                    'pages_read' => max($request->input('pages_read', 0), $validated['current_page']),
+                    'total_pages' => $totalPages,
+                    'last_accessed_at' => now(),
+                ]
+            );
+
+            return response()->json([
+                'success' => true,
+                'progress' => $session->getReadingProgress(),
+                'preview_limit' => $previewLimit,
+            ]);
+        }
 
         return response()->json([
             'success' => true,
-            'progress' => $session->getReadingProgress(),
+            'preview_limit' => $previewLimit,
         ]);
     }
 
@@ -228,6 +268,8 @@ class BookController extends Controller
             'isbn' => 'nullable|unique:books,isbn,' . $book->id . '|string|max:20',
             'description' => 'nullable|string|max:1000',
             'copies' => 'required|integer|min:1',
+            'book_type' => 'nullable|in:book,ebook',
+            'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'file' => 'nullable|file|mimes:pdf|max:50000',
             'is_active' => 'boolean',
         ]);
@@ -244,8 +286,16 @@ class BookController extends Controller
             'description' => $validated['description'],
             'copies' => $validated['copies'],
             'available' => max(0, $newAvailable),
+            'book_type' => $validated['book_type'] ?? ($book->hasPDF() ? 'ebook' : 'book'),
             'is_active' => $validated['is_active'] ?? true,
         ];
+
+        if ($request->hasFile('cover')) {
+            if ($book->cover_path) {
+                Storage::disk('public')->delete($book->cover_path);
+            }
+            $data['cover_path'] = $request->file('cover')->store('books/covers', 'public');
+        }
 
         if ($request->hasFile('file')) {
             // Delete old file if exists
